@@ -1,0 +1,8 @@
+target/
+.env
+*.key
+application-local.yml
+application-secrets.yml
+.idea/
+*.iml
+.DS_Store

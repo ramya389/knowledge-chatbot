@@ -1,0 +1,56 @@
+server:
+  port: ${PORT:8080}                              # Render (and most hosts) tell the app its port in PORT; locally it stays 8080
+  address: ${BIND_ADDRESS:0.0.0.0}                # listen on all network interfaces (required inside a container)
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:none}   # "native" behind a proxy such as Render, so rate limits see the real client IP
+
+spring:
+  application:
+    name: knowledge-chatbot
+
+ai:
+  http-timeout-seconds: ${AI_HTTP_TIMEOUT_SECONDS:120}   # a local model needs time to load on the first question
+  # "local" works offline with no key; "openai" uses an OpenAI-compatible API (needs OPENAI_API_KEY)
+  provider: ${AI_PROVIDER:local}
+  model: ${AI_MODEL:gpt-4o-mini}
+  embedding-model: ${AI_EMBEDDING_MODEL:text-embedding-3-small}
+  base-url: ${AI_BASE_URL:https://api.openai.com/v1}
+  api-key: ${OPENAI_API_KEY:}          # never write the key in this file
+
+  optimization-enabled: true            # false = baseline mode (for the experiment)
+  max-input-tokens: 4000
+  max-output-tokens: 500
+  max-context-chunks: 5
+  max-context-tokens: 1500
+  max-history-tokens: 1200
+
+  pricing:                              # per 1,000 tokens - fill in your provider's current prices
+    input-cost-per-1k-tokens: 0.0
+    output-cost-per-1k-tokens: 0.0
+    embedding-cost-per-1k-tokens: 0.0
+
+  budget:
+    max-daily-tokens-per-user: 10000
+    max-daily-cost-per-user: 0.10
+    zone: UTC
+
+  retrieval:
+    min-score: ${AI_MIN_SCORE:0.30}            # tuned for the offline embeddings; real embeddings score differently
+    relative-cutoff: ${AI_RELATIVE_CUTOFF:0.7}  # 0.85 worked better with Ollama embeddings; 0.85 hurts the offline mode
+  memory:
+    window-exchanges: 5
+    max-summary-tokens: 250
+  chunking:
+    max-tokens: 60
+    overlap-units: 1
+
+rate-limit:
+  requests-per-minute: 10
+
+app:
+  trust-user-id-header: false           # true only behind an authenticating gateway
+  cors:
+    allowed-origins: ""                 # e.g. http://localhost:3000
+
+logging:
+  level:
+    root: INFO

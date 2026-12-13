@@ -1,0 +1,20 @@
+server:
+  port: 8080
+
+ai:
+  model: your-model-name
+  max-input-tokens: 4000
+  max-output-tokens: 500
+  max-context-chunks: 5
+  max-history-tokens: 1200
+
+  pricing:
+    input-cost-per-1k-tokens: 0.0
+    output-cost-per-1k-tokens: 0.0
+
+  budget:
+    max-daily-tokens-per-user: 10000
+    max-daily-cost-per-user: 0.10
+
+rate-limit:
+  requests-per-minute: 10

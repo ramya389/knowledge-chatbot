@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Knowledge Chatbot</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Company Knowledge Chatbot</h1>
+      <div class="actions">
+        <button id="new" type="button">New conversation</button>
+        <button id="clear" type="button">Clear</button>
+      </div>
+    </header>
+    <section id="log" aria-live="polite"></section>
+    <form id="form" autocomplete="off">
+      <input id="msg" type="text" maxlength="1000" placeholder="Ask about leave, travel, WFH, IT, security..." required>
+      <button type="submit" id="send">Send</button>
+    </form>
+    <section id="usage"><strong>Usage</strong> <span id="usage-text">no requests yet</span></section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
