@@ -4,15 +4,12 @@ Spring Boot 3 / Java 17 chatbot that answers questions from the supplied (fictio
 cites its sources, refuses to invent answers, and keeps token use, request rate and cost under configurable limits.
 
 ## Status: what is verified and what is not
-- **Tests: 95 tests in 18 classes** (listed under "Tests"). `mvn clean test` gave 54 tests / 0 failures / 0 errors on the author's Windows machine before the
-  later changes. The 41 tests added since (budget accounting, embedding usage, output reservation, usage tracker, HTTP clients, experiment runner) were run outside Maven with a small
-  test harness and a stand-in for the JSON library, together with the other core tests (87 of the 95 passed there, 0 failed); the 8 Spring web tests (`ChatControllerTest`,
-  `RateLimitFilterTest`) need Spring and were **not** re-run after the changes. Expected result of `mvn clean test` on your machine: `Tests run: 95, Failures: 0, Errors: 0`.
-  Keep that output with the submission (for example `mvn clean test > docs/test-results.txt`).
-- **Offline provider (`local`, default):** all 20 validation questions give the expected result (17 answered with the right source, 3 unsupported ones refused with zero tokens). The offline experiment was re-run with the updated runner.
-- **Real model path:** run by the author against a local **Ollama** server (`llama3.2:latest` chat, `nomic-embed-text:latest` embeddings): answers, sources, and the
-  full baseline-vs-optimized experiment worked. Not tried against api.openai.com or any paid API.
-- **The real-model report is still the OLD run** (`docs/experiment-results-real-model.md`: original numbers, labels corrected, see its correction note). It has not been regenerated with the updated runner because that needs the local Ollama server; run the command in "Optimization experiment" to replace it, then update the Ollama table below with the new numbers.
+- **Tests: 95 tests in 18 classes, all passing in Maven.** `mvn clean test` on the author's Windows machine: `Tests run: 95, Failures: 0, Errors: 0, Skipped: 0`
+  (per-class counts in the Maven surefire reports and in the "Tests" table below). Two kinds of test use no real model server: the offline pipeline tests, and the HTTP-client tests, which talk to a tiny fake
+  server started inside the test.
+- **Offline provider (`local`, default):** all 20 validation questions give the expected result (17 answered with the right source, 3 unsupported ones refused without calling the chat model). Unsupported questions still generate embeddings, which are counted separately.
+- **Real model path:** run by the author against a local **Ollama** server (`llama3.2:latest` chat, `nomic-embed-text:latest` embeddings): answers, sources, token usage reported by the server, and the
+  full baseline-vs-optimized experiment worked (results below and in `docs/experiment-results-real-model.md`, generated with the current runner). Not tried against api.openai.com or any paid API.
 
 ## Quick start
 ```bash
@@ -70,7 +67,7 @@ Fairness details: both pipelines get the same documents/chunks/questions/models;
 with a real model one unmeasured warm-up question runs first so the pipeline that runs first does not pay the model start-up time.
 
 The tables below come from the **offline model** (every token number is an estimate), so treat the **percentages** as meaningful and the absolute numbers as indicative.
-Everything is reproducible with `ExperimentRunner` (scenarios A, B, C and the quality check D; writes `docs/experiment-results.md`):
+Everything is reproducible with `ExperimentRunner` (scenarios A, B, C and the answer check D; writes `docs/experiment-results.md`, created when you run it):
 ```powershell
 mvn spring-boot:run "-Dspring-boot.run.main-class=com.example.chatbot.experiment.ExperimentRunner" "-Dspring-boot.run.arguments=--input-price 0.0005 --output-price 0.0015"
 ```
@@ -93,7 +90,7 @@ mvn spring-boot:run "-Dspring-boot.run.main-class=com.example.chatbot.experiment
 | Input tokens | 635.2 | 510.0 | -19.7% |
 | Conversation history (estimated part of the prompt) | 436.7 | 333.6 | -23.6% |
 
-### C. All 20 validation questions in one conversation (totals; 17 LLM calls, 3 refused without a call)
+### C. All 20 validation questions in one conversation (totals; 17 chat-model calls, 3 refused without a chat-model call)
 | Metric | Baseline | Optimized | Change |
 |---|---:|---:|---:|
 | Input tokens | 9,301 | 8,147 | -12.4% |
@@ -108,38 +105,57 @@ Both modes answer the 17 answerable questions with the expected fact and refuse 
 fact appears in the answer**; it cannot show the whole answer is semantically right (an answer saying "not 24 days" still contains "24"). Keywords are matched as whole words, and the report lists the
 single-turn answers so a person can read them.
 
-### Real-model run with Ollama (`llama3.2:latest` + `nomic-embed-text:latest`, from the author's run; full detail and correction note in `docs/experiment-results-real-model.md`)
-| Reported by the Ollama server | Baseline | Optimized | Change |
-|---|---:|---:|---:|
-| Single-turn input tokens (20 questions, average) | 503.9 | 184.4 | -63.4% |
-| Multi-turn input tokens (average per call) | 878.7 | 437.0 | -50.3% |
-| One 20-question conversation, total tokens | 17,748 | 9,490 | -46.5% |
+### Real-model run with Ollama (`llama3.2:latest` + `nomic-embed-text:latest`; full report with setup, composition tables and every single-turn answer: `docs/experiment-results-real-model.md`)
+Generated by the current runner: one unmeasured warm-up question first, whole-word keyword check, reported and estimated tokens kept apart.
 
-The seconds-per-answer rows from that run are not a clean comparison (baseline ran first without a warm-up); re-run with the updated runner for comparable timings.
+| Reported by the Ollama server (average per LLM call unless stated) | Baseline | Optimized | Change |
+|---|---:|---:|---:|
+| Single-turn average input tokens (20 questions) | 503.9 | 184.4 | -63.4% |
+| Single-turn total tokens (input + output) | 523.8 | 205.9 | -60.7% |
+| Single-turn estimated cost / request (illustrative prices*) | 0.000282 | 0.000125 | -55.8% |
+| Multi-turn input tokens (two 20-turn conversations) | 878.7 | 437.0 | -50.3% |
+| Multi-turn total tokens | 899.5 | 455.0 | -49.4% |
+| One 20-question conversation, total tokens | 17,748 | 9,490 | -46.5% |
+| Seconds per question (single-turn) | 19.7 | 6.4 | -67.3% |
+| Seconds per turn (multi-turn) | 21.3 | 14.3 | -33.0% |
+
+Prompt composition (a different scale: the application's 4-characters-per-token **estimates**, so do not compare these rows with the reported rows above): retrieved context 521.7 -> 103.9 (-80.1%), whole
+estimated prompt 633.1 -> 215.3 (-66.0%) for single questions; conversation history 457.9 -> 325.3 (-29.0%) in the multi-turn runs. The scale factor (reported / estimated) is 0.80-0.86, i.e. the model's
+tokenizer counts about 80-86% of the 4-characters estimate for the same text - this is why the estimated context (521.7) can be larger than the reported total input (503.9).
+
+What this run shows:
+- **The savings are real and large with a real model:** about 63% fewer input tokens for single questions, about 50% in long conversations, about 47% over one 20-question conversation.
+- **Output tokens barely change** (20.0 vs 21.5 single-turn, 20.8 vs 18.0 multi-turn): the answers are short either way, so `max-output-tokens` acts as a safety limit here, not as a saving. The savings come from the input side.
+- **Ollama's embedding endpoint reports token usage:** the report's embedding tokens (12.0 per question) are labelled *reported*, so the daily budget uses real embedding numbers with this setup.
+- **The three unsupported questions reached the model** (20 of 20 questions made an LLM call, in both pipelines): with `nomic-embed-text` they pass the `min-score` gate, and the model then refused them correctly
+  ("I could not find that information...") in both modes. The offline provider refuses them without calling the chat model. The strict system prompt is the safety net with real embeddings; raising `AI_MIN_SCORE`
+  might refuse them earlier, but that was not tested.
+- **Quality:** the keyword check found the expected fact in 80/80 answers in both pipelines. That is a keyword check only; reading the single-turn answers in the report shows the optimized answers are sometimes shorter
+  (for example the work-from-home answer drops "subject to business and manager approval"), which is the trade-off of sending less context.
+- **Timings** depend on the machine (a local model on a laptop) and on what else is running, so use them as a rough indication; they were measured after a warm-up question.
 
 \*Illustrative prices 0.0005 / 0.0015 per 1k input/output tokens - an example, not a provider quote. The app's own default prices are 0.0, so its real estimated cost is 0.
 
-**Reading the result honestly**
+**Reading the offline result honestly**
 - Savings are modest for single questions: the knowledge base is tiny (7 documents, 27 chunks), and the ~93-token system prompt is a fixed cost
   that neither mode can shrink. Context drops ~25% because overlapping chunks are merged and weak chunks are cut.
 - Savings grow with conversation length: the baseline re-sends everything, so its history grows each turn, while the optimized
   history stays bounded (window + capped summary). The baseline has no ceiling; the optimized history never exceeds `max-history-tokens`.
 - Output tokens are identical because the offline model quotes one sentence either way - the `max-output-tokens` cap is tested
-  (`TokenLimitTest`) but cannot show a saving here. With a real LLM expect output savings from the cap and the "be concise" prompt.
+  (`TokenLimitTest`) but cannot show a saving here. In the Ollama run below the output tokens also barely changed, so the cap is a safety limit here rather than a saving.
 - Trade-offs: the summary is extractive (first words of each old exchange), so details from early turns are only partly remembered after the
   window moves on; aggressive thresholds (`min-score`, `relative-cutoff`) can drop a weakly-matching but needed chunk. Quality did not drop on these
   questions, but that set is small and was also used to tune the thresholds.
 
 ## Design decisions (short)
-1. **Framework-free core.** All logic lives in plain Java classes; Spring only wires and exposes them. Result: fast tests, and the
-   pipeline was verifiable without downloading a framework.
+1. **Framework-free core.** The core business logic lives in plain Java classes, while Spring Boot handles dependency injection and exposes the REST API. This separation makes the core logic easier to test independently of the web layer.
 2. **Own token-bucket rate limiter instead of Bucket4j.** Same algorithm, ~40 lines, testable with a fake clock, no dependency. (Bucket4j or
    Redis is the right swap for multi-instance deployments.)
 3. **In-memory vector store.** Exact cosine search over a few dozen chunks is instant. The `VectorStore` interface is the seam for pgvector/Chroma.
 4. **Offline provider as default.** The project runs and is testable with no key and no cost. Its embeddings are lexical (word matching),
    so retrieval for paraphrased questions is weaker than with real embeddings; `min-score` (0.30) and `relative-cutoff` (0.7) are tuned for it and must be re-tuned for other embeddings (with Ollama's `nomic-embed-text` a cut-off of 0.85 kept unrelated files out of the sources; the same 0.85 would make the offline mode lose correct answers - measured: 57/60 instead of 60/60 - so it is set per provider through `AI_RELATIVE_CUTOFF`).
-5. **"Not found" without calling the LLM.** If no chunk passes the score gate, answer immediately: zero tokens, no hallucination risk.
-   The system prompt is a second line of defence, not the only one.
+5. **"Not found" without calling the LLM.** If no chunk passes the score gate, answer immediately: zero chat-model tokens (the question's embedding is still counted), no hallucination risk.
+   The system prompt is a second line of defence, not the only one. (With Ollama's real embeddings the three unsupported test questions did pass the score gate and were refused by the model instead; see the real-model results.)
 6. **Extractive summary, not an LLM summary.** A summarizing call costs tokens, the opposite of the goal. The `Summarizer` interface allows an LLM version.
 7. **The daily budget counts all AI consumption and reserves before it spends - strictly.** Tokens = chat input + chat output + **embedding** tokens, and cost includes the embedding price
    (`UsageRecord.billableTokens()`). For every request the embedding is reserved against the budget **before** the embedding call is made. Before the chat call the app reserves the prompt's
@@ -155,7 +171,7 @@ The seconds-per-answer rows from that run are not a clean comparison (baseline r
    Real deployments need authentication; behind a proxy configure forwarded headers so the IP is the real client.
 10. **Reported vs estimated tokens are never mixed silently.** The embedding and chat clients read the `usage` the server returns (`usage.prompt_tokens`, else `usage.total_tokens`
     for embeddings; `prompt_tokens`/`completion_tokens` for chat). If the server sends none (or the offline provider is used) the application falls back to its own estimate and
-    marks it (`embeddingTokensEstimated`, `chatTokensEstimated`; `tokenAccuracy` in `/api/usage`). The reservation made before an embedding call is always an estimate, because the real count does not exist yet.
+    marks it (`embeddingTokensEstimated`, `chatTokensEstimated`; `tokenAccuracy` in `/api/usage`). The reservation made before an embedding call is always an estimate, because the real count does not exist yet. Ollama's `/v1/embeddings` does return `usage`, so with Ollama these numbers are reported, not estimated.
 11. **Token counting is an estimate** (`CharTokenCounter`). Limits are enforced on the estimate; billing numbers use provider-reported usage when available.
     Put a real tokenizer behind `TokenCounter` for tighter limits.
 
@@ -199,4 +215,4 @@ chatbot/
 | `ChatControllerTest` | 6 | HTTP status codes, JSON shape, validation, 402 budget response, usage endpoint |
 | `RateLimitFilterTest` | 2 | HTTP 429 + `Retry-After`, other clients/endpoints unaffected |
 
-Run them with `mvn test`.
+Run them with `mvn clean test`.
