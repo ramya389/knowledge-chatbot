@@ -3,7 +3,7 @@
 Spring Boot 3 / Java 17 chatbot that answers questions from the supplied (fictional) company policy files,
 cites its sources, refuses to invent answers, and keeps token use, request rate and cost under configurable limits.
 
-## Status: what is verified and what is not
+## Status: 
 - **Tests: 95 tests in 18 classes, all passing in Maven.** `mvn clean test` on the author's Windows machine: `Tests run: 95, Failures: 0, Errors: 0, Skipped: 0`
   (per-class counts in the Maven surefire reports and in the "Tests" table below). Two kinds of test use no real model server: the offline pipeline tests, and the HTTP-client tests, which talk to a tiny fake
   server started inside the test.
